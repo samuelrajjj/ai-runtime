@@ -19,6 +19,11 @@ from ai_runtime.hardware.gpu import (
     detect_gpus,
 )
 
+from ai_runtime.hardware.topology import (
+    CPUTopology,
+    detect_cpu_topology,
+)
+
 
 @dataclass(frozen=True)
 class OSInfo:
@@ -34,7 +39,9 @@ class SystemInfo:
     cpu: CPUInfo
     memory: MemoryInfo
     gpu: GPUDiscoveryResult
+    cpu_topology: CPUTopology | None
     detected_at: str
+    cpu_topology_error: str | None = None
 
 
 def detect_os() -> OSInfo:
@@ -50,6 +57,21 @@ def detect_system() -> SystemInfo:
     os_info = detect_os()
     cpu = detect_cpu()
     gpu = detect_gpus()
+
+    topology = None
+    topology_error = None
+
+    try:
+        topology = detect_cpu_topology()
+
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        AttributeError,
+    ) as exc:
+        topology_error = str(exc)
+
     memory = detect_memory()
 
     return SystemInfo(
@@ -57,9 +79,13 @@ def detect_system() -> SystemInfo:
         cpu=cpu,
         memory=memory,
         gpu=gpu,
+        cpu_topology=topology,
+
         detected_at=datetime.now(
             timezone.utc
         ).isoformat(),
+
+        cpu_topology_error=topology_error,
     )
 
 
