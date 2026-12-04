@@ -10,6 +10,12 @@ from ai_runtime.paths import MODEL_REGISTRY_FILE
 from ai_runtime.downloader import sha256_file
 from ai_runtime.models.types import ModelFile
 
+from typing import Any
+
+from ai_runtime.models.gguf import (
+    inspect_gguf,
+    summarize_model,
+)
 
 @dataclass(frozen=True)
 class RegistryEntry:
@@ -17,6 +23,8 @@ class RegistryEntry:
     path: str
     fingerprint: dict[str, int] | None
     verified_at: str
+
+    gguf_summary: dict[str, Any] | None = None
 
 def load_registry() -> dict[str, RegistryEntry]:
     if not MODEL_REGISTRY_FILE.exists():
@@ -55,6 +63,7 @@ def load_registry() -> dict[str, RegistryEntry]:
             path=entry["path"],
             fingerprint=entry["fingerprint"],
             verified_at=entry["verified_at"],
+            gguf_summary=entry.get("gguf_summary"),
         )
         for key, entry in data["models"].items()
     }
@@ -146,6 +155,7 @@ def verify_model(
             registry[key] = replace(
                 entry,
                 fingerprint=None,
+                gguf_summary=None,
             )
             save_registry(registry)
 
@@ -295,6 +305,75 @@ def resolve_local_model(
 
     return matches[0]
 
+def get_registered_summary(
+    path: Path,
+    *,
+    refresh: bool = False,
+) -> dict[str, Any]:
+
+    path = path.expanduser().resolve()
+    key = str(path)
+
+    registry = load_registry()
+    entry = registry.get(key)
+
+    if entry is None:
+        raise RuntimeError(
+            f"Model is not registered: {path}"
+        )
+
+    # Verify model integrity using our existing registry
+    if not verify_model(path, entry.model):
+        raise RuntimeError(
+            f"Model verification failed: {path}"
+        )
+
+    # Reload because verification may update the registry
+    registry = load_registry()
+    entry = registry[key]
+
+    fingerprint = get_fingerprint(path)
+
+    if (
+        fingerprint is None
+        or fingerprint != entry.fingerprint
+    ):
+        raise RuntimeError(
+            "Model changed after verification."
+        )
+
+    # Reuse previously inspected metadata
+    if (
+        not refresh
+        and entry.gguf_summary is not None
+    ):
+        return entry.gguf_summary
+
+    # Parse model metadata
+    gguf = inspect_gguf(path)
+    summary = summarize_model(gguf)
+
+    # Convert dataclass metadata values into JSON-safe data
+    summary = json.loads(
+        json.dumps(summary, default=asdict)
+    )
+
+    # Ensure the model didn't change during inspection
+    if get_fingerprint(path) != fingerprint:
+        raise RuntimeError(
+            "Model changed during inspection."
+        )
+
+    # Save updated model metadata
+    registry[key] = replace(
+        entry,
+        gguf_summary=summary,
+    )
+
+    save_registry(registry)
+
+    return summary
+
 
 def main() -> None:
     import argparse
@@ -306,6 +385,18 @@ def main() -> None:
     commands = parser.add_subparsers(
         dest="command",
         required=True,
+    )
+
+    inspect_parser = commands.add_parser("inspect")
+
+    inspect_parser.add_argument(
+        "path",
+        type=Path,
+    )
+
+    inspect_parser.add_argument(
+        "--refresh",
+        action="store_true",
     )
 
     commands.add_parser("list")
@@ -356,6 +447,14 @@ def main() -> None:
             )
 
             print(f"Model ready: {path}")
+
+        case "inspect":
+            summary = get_registered_summary(
+                path=args.path,
+                refresh=args.refresh,
+            )
+
+            print(json.dumps(summary, indent=4))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ dependencies = [
 ai-runtime = "ai_runtime:main"
 ai-runtime-config = "ai_runtime.config:main"
 ai-runtime-models = "ai_runtime.models.registry:main"
+ai-runtime-inspect = "ai_runtime.models.gguf:main"
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
