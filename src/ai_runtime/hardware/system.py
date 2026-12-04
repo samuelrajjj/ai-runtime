@@ -14,6 +14,11 @@ from ai_runtime.hardware.memory import (
     detect_memory,
 )
 
+from ai_runtime.hardware.gpu import (
+    GPUDiscoveryResult,
+    detect_gpus,
+)
+
 
 @dataclass(frozen=True)
 class OSInfo:
@@ -28,6 +33,7 @@ class SystemInfo:
     os: OSInfo
     cpu: CPUInfo
     memory: MemoryInfo
+    gpu: GPUDiscoveryResult
     detected_at: str
 
 
@@ -41,10 +47,16 @@ def detect_os() -> OSInfo:
 
 
 def detect_system() -> SystemInfo:
+    os_info = detect_os()
+    cpu = detect_cpu()
+    gpu = detect_gpus()
+    memory = detect_memory()
+
     return SystemInfo(
-        os=detect_os(),
-        cpu=detect_cpu(),
-        memory=detect_memory(),
+        os=os_info,
+        cpu=cpu,
+        memory=memory,
+        gpu=gpu,
         detected_at=datetime.now(
             timezone.utc
         ).isoformat(),
