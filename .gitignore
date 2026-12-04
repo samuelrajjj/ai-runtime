@@ -1,0 +1,26 @@
+# Managed dependencies
+.runtime/
+.venv/
+.cache/
+
+# Local configuration
+config.local.toml
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Models
+*.gguf
+*.safetensors
+
+# Logs and application state
+logs/
+state/
+
+# Other
+TEMP.md
+*.ut
+DEV.md
