@@ -3,6 +3,9 @@
 .venv/
 .cache/
 
+# Local application settings and credentials
+.config/
+
 # Local configuration
 config.local.toml
 

@@ -22,3 +22,13 @@ $env:UV_NO_MODIFY_PATH = "1"
 
 # Windows-specific configuration
 $env:UV_PYTHON_NO_REGISTRY = "1"
+
+# Hugging Face environment configuration
+$env:HF_HOME = Join-Path $RootDir ".config\huggingface"
+$env:HF_TOKEN_PATH = Join-Path $env:HF_HOME "token"
+
+$env:HF_HUB_CACHE = Join-Path $CacheDir "huggingface\hub"
+$env:HF_XET_CACHE = Join-Path $CacheDir "huggingface\xet"
+$env:HF_ASSETS_CACHE = Join-Path $CacheDir "huggingface\assets"
+
+$env:HF_HUB_DISABLE_TELEMETRY = "1"

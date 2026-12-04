@@ -46,6 +46,7 @@ echo "Installed versions:"
 
 "$UV" --version
 "$PYTHON" --version
+"$UV_PROJECT_ENVIRONMENT/bin/python" --version
 
 echo
 echo "uv location:     $UV"
