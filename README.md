@@ -157,3 +157,19 @@
 
 - `& $Uv run --locked python -c "import sys; print(sys.executable); print(sys.prefix); print(sys.base_prefix)"`
 - `& $Uv run --locked ai-runtime`
+
+
+### HuggingFace config
+
+- `source scripts/env.sh`
+- Login: `"$UV" run --locked hf auth login`
+- Verify: `"$UV" run --locked hf auth whoami`
+- Change acc: `"$UV" run --locked hf auth login --force`
+- Logout: `"$UV" run --locked hf auth logout`
+
+### Config Mgmt
+
+- View - `"$UV" run --locked ai-runtime-config show`
+- Change - `"$UV" run --locked ai-runtime-config set-models-dir /home/sam/my-location/models`
+- Restore Defaults - `"$UV" run --locked ai-runtime-config reset`
+- Manually Edit - `nano .config/settings.json`

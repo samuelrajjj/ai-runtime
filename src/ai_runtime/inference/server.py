@@ -125,7 +125,7 @@ def find_available_port() -> int:
         server.bind(("127.0.0.1", 0))
 
         return server.getsockname()[1]
-    
+
 class InferenceServer:
 
     def __init__(
@@ -169,7 +169,7 @@ class InferenceServer:
             self.process is not None
             and self.process.poll() is None
         )
-    
+
     def request(
         self,
         endpoint: str,
@@ -354,7 +354,7 @@ class InferenceServer:
             "Inference server startup timed out. "
             f"Check: {self.log_path}"
         )
-    
+
     def chat(
         self,
         messages: list[dict[str, str]],
@@ -391,7 +391,7 @@ class InferenceServer:
 
             timeout=timeout,
         )
-    
+
     def stop(self) -> None:
         process = self.process
 

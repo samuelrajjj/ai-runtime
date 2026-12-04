@@ -57,7 +57,7 @@ class NativeProjection:
             device.total_mib
             for device in self.devices
         )
-    
+
 
 def parse_memory_projection(
     output: str,
