@@ -1,6 +1,5 @@
 import re
 
-from dataclasses import dataclass
 from pathlib import Path
 
 from huggingface_hub import (
@@ -11,17 +10,8 @@ from huggingface_hub import (
 from ai_runtime.config import load_settings
 from huggingface_hub.utils import validate_repo_id
 
-from ai_runtime.downloader import sha256_file
-
-
-@dataclass(frozen=True)
-class ModelFile:
-    repo_id: str
-    revision: str
-    filename: str
-    size: int
-    sha256: str
-
+from ai_runtime.models.types import ModelFile
+from ai_runtime.models.registry import verify_model
 
 def list_model_files(
     repo_id: str,
@@ -106,42 +96,7 @@ def resolve_model(
             return model
 
     raise RuntimeError(
-        f"Supported model file not found: {filename}"
-    )
-
-
-def verify_model(
-    path: Path,
-    model: ModelFile,
-) -> bool:
-
-    if not path.is_file():
-        return False
-
-    # Cheap verification first
-    if path.stat().st_size != model.size:
-        print(f"File size mismatch: {path.name}")
-        return False
-
-    # Verify GGUF header
-    with path.open("rb") as file:
-        if file.read(4) != b"GGUF":
-            print(f"Invalid GGUF header: {path.name}")
-            return False
-
-    # Full integrity verification
-    print(f"Verifying SHA256: {path.name}")
-
-    actual_sha256 = sha256_file(path)
-
-    if actual_sha256.lower() != model.sha256.lower():
-        print("Checksum mismatch.")
-        print(f"Expected: {model.sha256}")
-        print(f"Actual:   {actual_sha256}")
-
-        return False
-
-    return True
+        f"Supported model file not found: {filename}")
 
 def ensure_model(
     model: ModelFile,
@@ -216,7 +171,11 @@ def ensure_model(
     )
 
     # Verify downloaded contents
-    if not verify_model(downloaded_path, model):
+    if not verify_model(
+        downloaded_path,
+        model,
+        full=True,
+    ):
         raise RuntimeError(
             f"Downloaded model failed verification: "
             f"{downloaded_path}"
