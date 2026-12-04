@@ -18,6 +18,7 @@ ai-runtime-hardware = "ai_runtime.hardware.system:main"
 ai-runtime-plan = "ai_runtime.planning.memory:main"
 ai-runtime-project = "ai_runtime.planning.native:main"
 ai-runtime-chat = "ai_runtime.inference.server:main"
+ai-runtime-bench = "ai_runtime.benchmarking.native:main"
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
