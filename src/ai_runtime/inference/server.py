@@ -39,6 +39,12 @@ from ai_runtime.inference.streaming import (
     iter_chat_chunks,
 )
 
+from ai_runtime.monitoring.resources import (
+    ResourceMonitor,
+    ResourceSummary,
+    print_resource_summary,
+)
+
 @dataclass(frozen=True)
 class InferenceConfig:
     projection: ProjectionConfig = field(
@@ -160,6 +166,12 @@ class InferenceServer:
             ProxyHandler({})
         )
 
+        self.startup_seconds: float | None = None
+
+        self.startup_resources: ResourceSummary | None = None
+
+        self.startup_monitor_error: str | None = None
+
     @property
     def base_url(self) -> str:
         if self.port is None:
@@ -261,6 +273,12 @@ class InferenceServer:
         # Documented llama-server API key variable
         environment["LLAMA_API_KEY"] = self.api_key
 
+        startup_begin = time.perf_counter()
+
+        self.startup_seconds = None
+        self.startup_resources = None
+        self.startup_monitor_error = None
+
         try:
             with tempfile.NamedTemporaryFile(
                 mode="wb",
@@ -301,7 +319,21 @@ class InferenceServer:
 
             print(f"Log file: {self.log_path}")
 
-            self.wait_until_ready(timeout)
+            with ResourceMonitor(
+                self.process.pid
+            ) as monitor:
+
+                self.wait_until_ready(timeout)
+
+                ready_at = time.perf_counter()
+
+            self.startup_seconds = (
+                ready_at - startup_begin
+            )
+
+            self.startup_resources = monitor.summary
+
+            self.startup_monitor_error = monitor.error
 
         except BaseException:
             self.stop()
@@ -626,6 +658,22 @@ def main() -> None:
             args.model,
             config,
         ) as server:
+            
+            if server.startup_seconds is not None:
+                print(
+                    f"\nStartup latency: "
+                    f"{server.startup_seconds:.3f}s"
+                )
+
+            print_resource_summary(
+                server.startup_resources
+            )
+
+            if server.startup_monitor_error:
+                print(
+                    "Monitoring warning:",
+                    server.startup_monitor_error,
+                )
 
             print()
             print("AI Runtime Chat")
@@ -655,15 +703,19 @@ def main() -> None:
 
                 print("\nAssistant: ", end="", flush=True)
 
-                result = server.stream_chat(
-                    messages=messages,
+                with ResourceMonitor(
+                    server.process.pid
+                ) as monitor:
 
-                    on_text=lambda text: print(
-                        text,
-                        end="",
-                        flush=True,
-                    ),
-                )
+                    result = server.stream_chat(
+                        messages=messages,
+
+                        on_text=lambda text: print(
+                            text,
+                            end="",
+                            flush=True,
+                        ),
+                    )
 
                 print()
 
@@ -705,6 +757,16 @@ def main() -> None:
                 print(
                     f"Finish reason: {result.finish_reason}"
                 )
+
+                print_resource_summary(
+                    monitor.summary
+                )
+
+                if monitor.error:
+                    print(
+                        "Monitoring warning:",
+                        monitor.error,
+                    )
 
     except (KeyboardInterrupt, EOFError):
         print("\nChat ended.")
