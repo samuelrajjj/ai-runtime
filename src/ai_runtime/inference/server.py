@@ -32,6 +32,12 @@ from ai_runtime.planning.native import (
     validate_config,
 )
 
+from collections.abc import Callable
+
+from ai_runtime.inference.streaming import (
+    StreamResult,
+    iter_chat_chunks,
+)
 
 @dataclass(frozen=True)
 class InferenceConfig:
@@ -391,6 +397,115 @@ class InferenceServer:
 
             timeout=timeout,
         )
+    
+    def stream_chat(
+        self,
+        messages: list[dict[str, str]],
+        on_text: Callable[[str], None],
+        max_tokens: int = 256,
+        temperature: float = 0.7,
+        timeout: float = 300,
+    ) -> StreamResult:
+
+        if not self.running:
+            raise RuntimeError(
+                "Inference server is not running."
+            )
+
+        if not messages:
+            raise ValueError("Messages cannot be empty.")
+
+        if max_tokens <= 0:
+            raise ValueError("Invalid token limit.")
+
+        payload = {
+            "model": self.alias,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "stream": True,
+            "timings_per_token": True,
+        }
+
+        request = Request(
+            self.base_url + "/v1/chat/completions",
+
+            data=json.dumps(payload).encode("utf-8"),
+
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+
+            method="POST",
+        )
+
+        content_parts = []
+        timings = {}
+        finish_reason = None
+        first_text = None
+
+        started_at = time.perf_counter()
+
+        with self.opener.open(
+            request,
+            timeout=timeout,
+        ) as response:
+
+            if response.headers.get_content_type() != (
+                "text/event-stream"
+            ):
+                raise RuntimeError(
+                    "Expected an SSE response."
+                )
+
+            for chunk in iter_chat_chunks(response):
+
+                chunk_timings = chunk.get("timings")
+
+                if isinstance(chunk_timings, dict):
+                    timings.update(chunk_timings)
+
+                for choice in chunk.get("choices", []):
+
+                    if choice.get("index", 0) != 0:
+                        continue
+
+                    delta = choice.get("delta") or {}
+
+                    text = delta.get("content")
+
+                    if isinstance(text, str) and text:
+
+                        if first_text is None:
+                            first_text = (
+                                time.perf_counter()
+                                - started_at
+                            )
+
+                        content_parts.append(text)
+
+                        on_text(text)
+
+                    reason = choice.get("finish_reason")
+
+                    if reason is not None:
+                        finish_reason = reason
+
+        return StreamResult(
+            content="".join(content_parts),
+
+            first_text_seconds=first_text,
+
+            elapsed_seconds=(
+                time.perf_counter() - started_at
+            ),
+
+            finish_reason=finish_reason,
+
+            timings=timings,
+        )
 
     def stop(self) -> None:
         process = self.process
@@ -538,39 +653,57 @@ def main() -> None:
                     "content": prompt,
                 })
 
-                start = time.perf_counter()
+                print("\nAssistant: ", end="", flush=True)
 
-                response = server.chat(messages)
+                result = server.stream_chat(
+                    messages=messages,
 
-                elapsed = time.perf_counter() - start
+                    on_text=lambda text: print(
+                        text,
+                        end="",
+                        flush=True,
+                    ),
+                )
 
-                answer = response[
-                    "choices"
-                ][0]["message"]["content"]
-
-                if not isinstance(answer, str):
-                    raise RuntimeError(
-                        "Unexpected model response."
-                    )
+                print()
 
                 messages.append({
                     "role": "assistant",
-                    "content": answer,
+                    "content": result.content,
                 })
 
-                print(f"\nAssistant: {answer}")
+                timings = result.timings
 
-                timings = response.get("timings", {})
+                ttft = (
+                    f"{result.first_text_seconds:.3f}s"
+                    if result.first_text_seconds is not None
+                    else "N/A"
+                )
+
+                prompt_speed = timings.get("prompt_per_second")
+                generation_speed = timings.get("predicted_per_second")
+
+                prompt_display = (
+                    f"{prompt_speed:.2f} t/s"
+                    if isinstance(prompt_speed, (int, float))
+                    else "N/A"
+                )
+
+                generation_display = (
+                    f"{generation_speed:.2f} t/s"
+                    if isinstance(generation_speed, (int, float))
+                    else "N/A"
+                )
 
                 print(
-                    "\n"
-                    f"Prompt: "
-                    f"{timings.get('prompt_per_second', 0):.2f} t/s"
-                    " | "
-                    f"Generation: "
-                    f"{timings.get('predicted_per_second', 0):.2f} t/s"
-                    " | "
-                    f"Elapsed: {elapsed:.2f}s"
+                    f"\nTTFT: {ttft}"
+                    f" | Prompt: {prompt_display}"
+                    f" | Generation: {generation_display}"
+                    f" | Elapsed: {result.elapsed_seconds:.2f}s"
+                )
+
+                print(
+                    f"Finish reason: {result.finish_reason}"
                 )
 
     except (KeyboardInterrupt, EOFError):
