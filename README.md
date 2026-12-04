@@ -146,5 +146,14 @@
 
 ### Linux
 
-`chmod +x scripts/bootstrap.sh`
-`./scripts/bootstrap.sh`
+- `chmod +x scripts/bootstrap.sh`
+- `bash ./scripts/bootstrap.sh`
+
+### Windows
+
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1`
+
+- Verify: `& $Uv --version`
+
+- `& $Uv run --locked python -c "import sys; print(sys.executable); print(sys.prefix); print(sys.base_prefix)"`
+- `& $Uv run --locked ai-runtime`
